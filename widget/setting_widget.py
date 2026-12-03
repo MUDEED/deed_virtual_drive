@@ -21,7 +21,7 @@ class SettingWidget(QtWidgets.QDialog):
 
         self._parent = parent
 
-        self.setWindowTitle("settings")
+        self.setWindowTitle("Settings")
         self.setWindowModality(QtCore.Qt.WindowModal)
         self.setWindowFlags(
             QtCore.Qt.Dialog
