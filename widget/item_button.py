@@ -8,25 +8,42 @@ class ItemButton(QtWidgets.QToolButton):
         super(ItemButton, self).__init__()
 
         self.image_pixmap = QtGui.QPixmap(image_path)
-        self.hover_pixmap = QtGui.QPixmap(hover_path) if hover_path else None
-        self.press_pixmap = QtGui.QPixmap(press_path) if press_path else None
+        self.hover_pixmap = self._load(hover_path, self.image_pixmap)
+        self.press_pixmap = self._load(press_path, self.hover_pixmap)
 
         self.pixmap = self.image_pixmap
+
+    @staticmethod
+    def _load(path, fallback):
+        pixmap = QtGui.QPixmap(path) if path else QtGui.QPixmap()
+        return fallback if pixmap.isNull() else pixmap
+
+    def _set_pixmap(self, pixmap):
+        if self.pixmap is not pixmap:
+            self.pixmap = pixmap
+            self.update()
 
     def paintEvent(self, event):
         painter = QtGui.QPainter(self)
-        painter.drawPixmap(event.rect(), self.pixmap)
+        # Draw over the whole button, not only the area being repainted.
+        painter.drawPixmap(self.rect(), self.pixmap)
+        painter.end()
 
     def enterEvent(self, event):
-        self.pixmap = self.hover_pixmap
-        self.update()
+        super(ItemButton, self).enterEvent(event)
+        self._set_pixmap(self.hover_pixmap)
 
     def leaveEvent(self, event):
-        self.pixmap = self.image_pixmap
-        self.update()
+        super(ItemButton, self).leaveEvent(event)
+        self._set_pixmap(self.image_pixmap)
 
     def mousePressEvent(self, event):
         super(ItemButton, self).mousePressEvent(event)
-        self.pixmap = self.image_pixmap
+        self._set_pixmap(self.press_pixmap)
 
-        self.update()
+    def mouseReleaseEvent(self, event):
+        super(ItemButton, self).mouseReleaseEvent(event)
+        if self.underMouse():
+            self._set_pixmap(self.hover_pixmap)
+        else:
+            self._set_pixmap(self.image_pixmap)
