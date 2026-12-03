@@ -9,12 +9,13 @@ jobs:
     runs-on: windows-latest
 
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v4
 
-      - name: Setup venv
-        run: |
-          python -m venv venv
-          venv\Scripts\activate.bat
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirement.txt
 
       - name: Install dependencies
         run: |
@@ -23,10 +24,10 @@ jobs:
 
       - name: Build executable
         run: |
-          pyinstaller deed_virtual_drive_ui.py --onedir --windowed --paths venv\Lib\site-packages --hidden-import "PySide6.QtXml" --hidden-import "PySide6.QtUiTools" --add-data rsrc:rsrc --add-data ui:ui --add-data style:style --name "deed virtual drive" --contents-directory . --noconfirm
+          pyinstaller deed_virtual_drive_ui.py --onedir --windowed --hidden-import "PySide6.QtXml" --hidden-import "PySide6.QtUiTools" --add-data rsrc:rsrc --add-data ui:ui --add-data style:style --name "deed virtual drive" --contents-directory . --noconfirm
 
       - name: Upload artifacts
-        uses: actions/upload-artifact@v3
+        uses: actions/upload-artifact@v4
         with:
           name: build-artifacts
           path: dist

@@ -1,7 +1,6 @@
 # -*- coding: utf-8 -*-
 import os
 import sys
-from functools import partial
 
 from Qt import QtCompat
 from Qt import QtWidgets
@@ -15,6 +14,11 @@ from widget import setting_widget
 
 ROOT_PATH = os.path.dirname(__file__)
 MAIN_UI_PATH = os.path.join(ROOT_PATH, "ui", "deed_virtual_drive.ui")
+DELETE_ICON_PATHS = (
+    os.path.join(ROOT_PATH, "rsrc", "delete-button.png"),
+    os.path.join(ROOT_PATH, "rsrc", "delete-button_hover.png"),
+    os.path.join(ROOT_PATH, "rsrc", "delete-button_press.png"),
+)
 
 
 class MainWindow(QtWidgets.QMainWindow):
@@ -56,7 +60,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.actionAdd_drive.triggered.connect(self.add_drive)
         self.actionRemove_drive.triggered.connect(self.delete_drive)
         self.actionRemove_All.triggered.connect(self.delete_all_drive)
-        self.actionSetting.triggered.connect(partial(self.open_setting_widget, self))
+        self.actionSetting.triggered.connect(lambda: self.open_setting_widget(self))
 
         if self.settings.value("auto_load") in qt_utils.TRUE_VALUE:
             self.load_drive_from_setting()
@@ -64,14 +68,15 @@ class MainWindow(QtWidgets.QMainWindow):
 
     def line_edit_changed(self):
 
-        if not self.lineEdit.text or not os.path.exists(self.lineEdit.text()):
-            self.pushButton.setDisabled(True)
-            self.actionAdd_drive.setDisabled(True)
-        else:
-            self.actionAdd_drive.setEnabled(True)
-            self.pushButton.setEnabled(True)
+        path = self.lineEdit.text().strip()
+        # subst only accepts folders, and a free drive letter is needed.
+        can_add = bool(path) and os.path.isdir(path) and self.comboBox.count() > 0
+        self.pushButton.setEnabled(can_add)
+        self.actionAdd_drive.setEnabled(can_add)
 
     def update_drive(self):
+        # Keep the chosen letter selected if it is still free.
+        current_letter = self.comboBox.currentText()
         self.comboBox.clear()
         self.comboBox.addItems(
             [
@@ -79,53 +84,53 @@ class MainWindow(QtWidgets.QMainWindow):
                 for drive_lt in virtual_drive_core.get_available_drives()
             ]
         )
+        index = self.comboBox.findText(current_letter)
+        if index >= 0:
+            self.comboBox.setCurrentIndex(index)
 
         self.treeWidget.clear()
 
         drive_dict = virtual_drive_core.get_subst_drive_dict()
-        item_list = []
-        for drive_letter, drive_path in drive_dict.items():
-            item = QtWidgets.QTreeWidgetItem()
-            item.setText(0, drive_letter)
-            item.setText(1, drive_path)
-            item_list.append(item)
-
+        item_list = [
+            QtWidgets.QTreeWidgetItem([drive_letter, drive_path])
+            for drive_letter, drive_path in drive_dict.items()
+        ]
         self.treeWidget.addTopLevelItems(item_list)
 
-        self.actionRemove_drive.setDisabled(True)
-        self.actionRemove_All.setDisabled(True)
-        if item_list:
-            self.actionRemove_drive.setEnabled(True)
-            self.actionRemove_All.setEnabled(True)
+        has_drives = bool(item_list)
+        self.actionRemove_drive.setEnabled(has_drives)
+        self.actionRemove_All.setEnabled(has_drives)
 
-        img_path_list = (
-            os.path.join(ROOT_PATH, "rsrc", "delete-button.png"),
-            os.path.join(ROOT_PATH, "rsrc", "delete-button_hover.png"),
-            os.path.join(ROOT_PATH, "rsrc", "delete-button_press"),
-        )
         # remove button widget
-        for items in item_list:
-            item_btn = item_button.ItemButton(*img_path_list)
-            item_btn.autoFillBackground()
+        for item in item_list:
+            item_btn = item_button.ItemButton(*DELETE_ICON_PATHS)
             item_btn.setFixedSize(30, 30)
             item_btn.setToolTip("remove")
 
-            item_btn.clicked.connect(partial(self.delete_drive, items))
-            self.treeWidget.setItemWidget(items, 2, item_btn)
+            # Ignore the "checked" argument clicked() sends.
+            item_btn.clicked.connect(
+                lambda _checked=False, it=item: self.delete_drive(it)
+            )
+            self.treeWidget.setItemWidget(item, 2, item_btn)
 
         self.treeWidget.header().resizeSection(1, 500)
         self.treeWidget.resizeColumnToContents(2)
+        self.line_edit_changed()
 
     def add_drive(self):
 
-        if not (
-            virtual_drive_core.subst_drive(
-                self.comboBox.currentText(),
-                os.path.realpath(self.lineEdit.text()),
-            )
-        ):
-            self.lineEdit.clear()
-            self.update_drive()
+        drive_letter = self.comboBox.currentText()
+        path = self.lineEdit.text().strip()
+        if not drive_letter or not os.path.isdir(path):
+            return
+
+        error = virtual_drive_core.subst_drive(drive_letter, os.path.realpath(path))
+        if error:
+            self.show_message(error, "Could not add drive")
+            return
+
+        self.lineEdit.clear()
+        self.update_drive()
 
     def set_directory_path(self):
         exist_dir = QtWidgets.QFileDialog.getExistingDirectory()
@@ -134,7 +139,7 @@ class MainWindow(QtWidgets.QMainWindow):
 
     def delete_drive(self, item=None):
 
-        if not item:
+        if not isinstance(item, QtWidgets.QTreeWidgetItem):
             item_list = self.treeWidget.selectedItems()
 
             if not item_list:
@@ -145,16 +150,23 @@ class MainWindow(QtWidgets.QMainWindow):
                 return
             item = item_list[0]
 
-        virtual_drive_core.subst_drive(item.text(0), remove=True)
+        error = virtual_drive_core.subst_drive(item.text(0), remove=True)
         self.update_drive()
+        if error:
+            self.show_message(error, "Could not remove drive")
 
     def delete_all_drive(self):
 
+        errors = []
         for index in range(self.treeWidget.topLevelItemCount()):
             item = self.treeWidget.topLevelItem(index)
-            virtual_drive_core.subst_drive(item.text(0), remove=True)
+            error = virtual_drive_core.subst_drive(item.text(0), remove=True)
+            if error:
+                errors.append("{} {}".format(item.text(0), error))
 
         self.update_drive()
+        if errors:
+            self.show_message("\n".join(errors), "Could not remove drive")
 
     def show_message(self, text="", title=" "):
 
@@ -191,8 +203,14 @@ class MainWindow(QtWidgets.QMainWindow):
     def load_drive_from_setting(self):
 
         drive_dict = self.settings.value("drive_dict") or {}
+        if not isinstance(drive_dict, dict):
+            return
 
+        used_drives = set(virtual_drive_core.get_unavailable_drives())
         for drive_letter, drive_path in drive_dict.items():
+            # Skip letters already in use and folders that no longer exist.
+            if drive_letter.rstrip(":") in used_drives or not os.path.isdir(drive_path):
+                continue
             virtual_drive_core.subst_drive(
                 drive_letter,
                 drive_path,

@@ -40,5 +40,5 @@ class SettingWidget(QtWidgets.QDialog):
         self.setGeometry(setting_geo)
 
         self.cancel_button.clicked.connect(self.reject)
-        self.ok_button.isDefault()
+        self.ok_button.setDefault(True)
         self.ok_button.clicked.connect(self.accept)
