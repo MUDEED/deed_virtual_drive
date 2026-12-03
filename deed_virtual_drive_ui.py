@@ -9,10 +9,11 @@ from Qt import QtGui
 
 from core import virtual_drive_core
 from core import qt_utils
+from core import startup
 from widget import item_button
 from widget import setting_widget
 
-ROOT_PATH = os.path.dirname(__file__)
+ROOT_PATH = os.path.dirname(os.path.abspath(__file__))
 MAIN_UI_PATH = os.path.join(ROOT_PATH, "ui", "deed_virtual_drive.ui")
 DELETE_ICON_PATHS = (
     os.path.join(ROOT_PATH, "rsrc", "delete-button.png"),
@@ -62,7 +63,12 @@ class MainWindow(QtWidgets.QMainWindow):
         self.actionRemove_All.triggered.connect(self.delete_all_drive)
         self.actionSetting.triggered.connect(lambda: self.open_setting_widget(self))
 
-        if self.settings.value("auto_load") in qt_utils.TRUE_VALUE:
+        # subst drives are removed when Windows restarts, so restore them
+        # when launched at sign-in, or when the user chose auto load.
+        if (
+            startup.launched_at_startup()
+            or self.settings.value("auto_load") in qt_utils.TRUE_VALUE
+        ):
             self.load_drive_from_setting()
         self.update_drive()
 
@@ -197,6 +203,16 @@ class MainWindow(QtWidgets.QMainWindow):
                 "auto_save", _setting_widget.is_auto_save_drive.isChecked()
             )
 
+            start_with_windows = _setting_widget.is_start_with_windows.isChecked()
+            if start_with_windows != startup.is_enabled():
+                try:
+                    startup.set_enabled(start_with_windows)
+                except OSError as error:
+                    self.show_message(
+                        "Could not change the Windows startup setting:\n{}".format(error),
+                        "Start with Windows",
+                    )
+
             self.save_setting_drive()
             self.settings.sync()
 
@@ -235,7 +251,15 @@ class MainWindow(QtWidgets.QMainWindow):
 if __name__ == "__main__":
 
     app = QtWidgets.QApplication(sys.argv)
+    try:
+        startup.refresh_command()
+    except OSError:
+        pass
     ui = MainWindow()
-    ui.show()
+    if startup.launched_at_startup():
+        # Restore drives quietly at sign-in: keep the window in the taskbar.
+        ui.showMinimized()
+    else:
+        ui.show()
 
     sys.exit(app.exec())

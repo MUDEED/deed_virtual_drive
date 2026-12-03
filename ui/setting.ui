@@ -44,6 +44,13 @@
           </widget>
          </item>
          <item>
+          <widget class="QCheckBox" name="is_start_with_windows">
+           <property name="text">
+            <string>start with Windows (restore saved drives)</string>
+           </property>
+          </widget>
+         </item>
+         <item>
           <spacer name="verticalSpacer">
            <property name="orientation">
             <enum>Qt::Orientation::Vertical</enum>

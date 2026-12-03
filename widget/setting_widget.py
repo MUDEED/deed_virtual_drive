@@ -5,6 +5,7 @@ from Qt import QtCore
 from Qt import QtCompat
 
 from core import qt_utils
+from core import startup
 
 SETTING_UI_PATH = os.path.normpath(
     os.path.join(os.path.dirname(__file__), "..", "ui", "setting.ui")
@@ -34,6 +35,9 @@ class SettingWidget(QtWidgets.QDialog):
         self.is_auto_save_drive.setChecked(
             self._parent.settings.value("auto_save") in qt_utils.TRUE_VALUE
         )
+
+        self.is_start_with_windows.setChecked(startup.is_enabled())
+        self.is_start_with_windows.setEnabled(startup.is_supported())
 
         setting_geo = self.geometry()
         setting_geo.moveCenter(self._parent.geometry().center())
